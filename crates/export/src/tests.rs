@@ -95,7 +95,7 @@ fn project_starting_at_half_a_second() -> (Arc<Project>, ItemId, SourceMap) {
     (Arc::new(p), seq, m)
 }
 
-/// Exported picture and sound stay in step when the range does not start on an output frame
+/// Exported picture and sound stay in step when the range does not start on an output frame:
 /// the first frame shows the picture of the frame the range starts in, so the sound has
 /// to start at that frame's time too, not at the range start, or it leads by up to a frame. Also
 /// at an output rate other than the sequence's.
