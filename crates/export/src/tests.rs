@@ -96,16 +96,24 @@ fn project_starting_at_half_a_second() -> (Arc<Project>, ItemId, SourceMap) {
 }
 
 /// Exported picture and sound stay in step when the range does not start on an output frame
-/// (EXP-2): the first frame shows the picture of the frame the range starts in, so the sound has
+/// the first frame shows the picture of the frame the range starts in, so the sound has
 /// to start at that frame's time too, not at the range start, or it leads by up to a frame. Also
 /// at an output rate other than the sequence's.
 #[test]
 fn sound_starts_with_the_first_frame_of_an_unaligned_range() {
     let (p, seq, m) = project_starting_at_half_a_second();
-    for (rate, start) in [(None, 0.04), (Some(FrameRate::FPS_29_97), 0.06), (None, 0.0)] {
-        let path = tmp(&format!("sync-{start}.mov"));
+    // the last two ranges start on a frame of the output rate (6th frame at 24 fps, 9th at 29.97 fps)
+    let cases = [
+        (None, Tick::from_seconds_f64(0.04)),
+        (Some(FrameRate::FPS_29_97), Tick::from_seconds_f64(0.06)),
+        (None, Tick::ZERO),
+        (None, FrameRate::FPS_24.tick_of(6)),
+        (Some(FrameRate::FPS_29_97), FrameRate::FPS_29_97.tick_of(9)),
+    ];
+    for (rate, start) in cases {
+        let path = tmp(&format!("sync-{}.mov", start.0));
         let mut s = ExportSettings { format: Format::Mjpeg, path: path.clone(), scale: 0.25, frame_rate: rate, ..Default::default() };
-        s.range = Some(TimeRange::new(Tick::from_seconds_f64(start), Tick::from_seconds_f64(1.0)));
+        s.range = Some(TimeRange::new(start, Tick::from_seconds_f64(1.0)));
         export(&p, seq, &s, &m, &Progress::default()).unwrap();
         let bytes: Arc<[u8]> = std::fs::read(&path).unwrap().into();
         let src = filmcraft_codecs::open_bytes("sync.mov", bytes).unwrap();
@@ -121,8 +129,26 @@ fn sound_starts_with_the_first_frame_of_an_unaligned_range() {
         let sound = first as f64 / 48_000.0;
         let frame = out_rate.frame_duration().seconds();
         // the picture can only start on a frame: the sound starts within that frame, never before it
-        assert!(sound >= picture - 0.002 && sound < picture + frame, "range start {start}: sound at {sound:.4} s, picture at {picture:.4} s");
+        assert!(sound >= picture - 0.001 && sound < picture + frame, "range start {} ticks: sound at {sound:.4} s, picture at {picture:.4} s", start.0);
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// The sound range keeps the end of the exported range and only moves its start back to the
+/// frame the range starts in: a range that starts on a frame is unchanged, and the sound never
+/// starts after the range does or more than a frame before it.
+#[test]
+fn sound_span_keeps_the_range_end() {
+    for rate in [FrameRate::FPS_24, FrameRate::FPS_29_97] {
+        for start in [Tick::ZERO, rate.tick_of(7), Tick::from_seconds_f64(0.04), Tick::from_seconds_f64(0.3)] {
+            let range = TimeRange::new(start, Tick::from_seconds_f64(1.0));
+            let span = sound_span(rate, range);
+            assert_eq!(span.end(), range.end(), "the end moved for a start of {} ticks", start.0);
+            assert!(span.start <= range.start && range.start.0 - span.start.0 < rate.frame_duration().0, "the start is not in the first frame");
+            assert_eq!(span.start, rate.snap(span.start), "the start is not on a frame");
+        }
+        let aligned = TimeRange::new(rate.tick_of(7), Tick::from_seconds_f64(1.0));
+        assert_eq!(sound_span(rate, aligned), aligned, "an aligned range changed");
     }
 }
 

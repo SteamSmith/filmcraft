@@ -41,7 +41,7 @@ pub fn frame_span(rate: FrameRate, range: TimeRange) -> (i64, i64) {
     (f0, f1.max(f0))
 }
 
-/// The part of the sequence the sound of a picture export covers (EXP-2): from the start of the
+/// The part of the sequence the sound of a picture export covers: from the start of the
 /// frame `range` starts in, which the first exported frame shows ([`frame_span`]), to the end of
 /// the range. Sound from `range.start` itself would lead the picture by up to a frame when the
 /// range does not start on a frame of the output `rate`.
